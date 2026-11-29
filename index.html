@@ -886,6 +886,10 @@
                                             <div class="flex items-center gap-1.5 flex-wrap">
                                                 <span class="w-2 h-2 rounded-full shrink-0" :class="site.isPaid ? 'bg-brand-emerald shadow-[0_0_8px_rgba(16,185,129,0.7)]' : 'bg-brand-amber'"></span>
                                                 <span class="font-black uppercase text-xs tracking-wider text-slate-100 truncate">{{ site.name }}</span>
+                                                <span v-if="site.isRegie"
+                                                      class="text-[7.5px] font-black uppercase px-1.5 py-0.5 rounded-md bg-brand-indigo/20 text-indigo-200 border border-brand-indigo/40">
+                                                    ⏱️ REGIE<span v-if="getSiteUnsentRegieDays(site).length > 0" class="text-amber-300 ml-1">• {{ getSiteUnsentRegieDays(site).length }}z</span>
+                                                </span>
                                                 <span v-if="getSiteUnsentExtras(site).length > 0"
                                                       class="text-[7.5px] font-black uppercase px-1.5 py-0.5 rounded-md bg-brand-amber/20 text-amber-200 border border-brand-amber/40">
                                                     ⚡ {{ getSiteUnsentExtras(site).length }} Extra
@@ -977,6 +981,67 @@
                                         </div>
                                     </div>
                                     
+                                    <!-- BANDĂ ȘANTIER ÎN REGIE (ORE DIN PONTAJ PE ZILE + NR. MUNCITORI + NETRIMISE) -->
+                                    <div v-if="site.isRegie"
+                                         :class="getSiteUnsentRegieDays(site).length > 0 ? 'bg-brand-indigo/15 border-brand-indigo/40' : 'bg-brand-emerald/10 border-brand-emerald/25'"
+                                         class="p-3.5 rounded-2xl border space-y-2.5">
+                                        <div class="flex justify-between items-center gap-2 flex-wrap">
+                                            <div class="flex items-center gap-1.5 min-w-0">
+                                                <span class="text-xs">⏱️</span>
+                                                <span class="text-[9px] font-black uppercase tracking-wider truncate"
+                                                      :class="getSiteUnsentRegieDays(site).length > 0 ? 'text-indigo-200' : 'text-brand-emerald'">
+                                                    {{ getSiteRegieDays(site).length === 0
+                                                        ? 'Regie — nicio zi pontată încă'
+                                                        : getSiteUnsentRegieDays(site).length > 0
+                                                            ? getSiteUnsentRegieDays(site).length + (getSiteUnsentRegieDays(site).length === 1 ? ' zi regie netrimisă' : ' zile regie netrimise')
+                                                            : 'Toate zilele trimise (' + getSiteRegieDays(site).length + 'z)' }}
+                                                </span>
+                                            </div>
+                                            <div v-if="getSiteRegieDays(site).length > 0" class="flex items-center gap-1.5 flex-wrap">
+                                                <button type="button" @click="copySiteRegieHours(site, true)"
+                                                        class="text-[8.5px] font-black uppercase px-2.5 py-1.5 rounded-xl bg-brand-emerald/20 hover:bg-brand-emerald/30 text-brand-emerald border border-brand-emerald/35 active:scale-95 transition-all">
+                                                    📤 {{ getSiteUnsentRegieDays(site).length > 0 ? 'Copiază (' + getSiteUnsentRegieDays(site).length + 'z)' : 'Copiază Ore' }}
+                                                </button>
+                                                <button v-if="getSiteUnsentRegieDays(site).length > 0" type="button" @click="markAllRegieDaysSent(site.id)"
+                                                        class="text-[8.5px] font-black uppercase px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 active:scale-95 transition-all"
+                                                        title="Marchează toate zilele ca trimise">
+                                                    ✅ Trimise
+                                                </button>
+                                                <button v-if="getSiteUnsentRegieDays(site).length > 0 && getSiteUnsentRegieDays(site).length < getSiteRegieDays(site).length"
+                                                        type="button" @click="copySiteRegieHours(site, false)"
+                                                        class="text-[8px] font-black uppercase px-2 py-1.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 border border-slate-700/70 active:scale-95 transition-all"
+                                                        title="Copiază toate zilele pontate (inclusiv cele trimise)">
+                                                    📋 Toate
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <!-- Listă pliabilă pe zile cu comutator individual Netrimis / Trimis -->
+                                        <div v-if="getSiteRegieDays(site).length > 0" class="pt-1 border-t border-slate-800/50">
+                                            <button type="button" @click="toggleRegieDaysList(site.id)"
+                                                    class="w-full flex justify-between items-center text-[8px] font-black uppercase text-slate-400 hover:text-slate-200 py-0.5">
+                                                <span>Detalii zile pontate ({{ getSiteRegieDays(site).length }})</span>
+                                                <span>{{ expandedRegieDays[site.id] ? '▲ Ascunde' : '▼ Afișează' }}</span>
+                                            </button>
+                                            <div v-if="expandedRegieDays[site.id]" class="space-y-1.5 mt-2 max-h-44 overflow-y-auto custom-scrollbar pr-1">
+                                                <div v-for="d in getSiteRegieDays(site)" :key="d.date"
+                                                     class="flex justify-between items-center gap-2 bg-slate-950/60 px-3 py-2 rounded-xl border border-slate-800/70 text-[9px]">
+                                                    <div class="min-w-0">
+                                                        <span class="font-mono font-black text-slate-200">{{ d.date }}</span>
+                                                        <span class="text-slate-400 font-bold ml-1.5">
+                                                            {{ d.workerCount }} {{ d.workerCount === 1 ? 'muncitor' : 'muncitori' }} • <strong class="text-brand-indigo">{{ d.hours }}h</strong>
+                                                        </span>
+                                                    </div>
+                                                    <button type="button" @click="toggleRegieDaySent(site.id, d.date)"
+                                                            :class="d.isSent ? 'bg-brand-emerald/15 text-brand-emerald border-brand-emerald/30' : 'bg-brand-amber/15 text-amber-200 border-brand-amber/35'"
+                                                            class="text-[7.5px] font-black uppercase px-2 py-0.5 rounded-lg border active:scale-95 transition-all shrink-0">
+                                                        {{ d.isSent ? '✅ Trimis' : '⏳ Netrimis' }}
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
                                     <!-- BANDĂ EXTRA / REGIE PENTRU MANAGER -->
                                     <div v-if="getSiteExtras(site).length > 0"
                                          :class="getSiteUnsentExtras(site).length > 0 ? 'bg-brand-amber/10 border-brand-amber/35' : 'bg-brand-emerald/10 border-brand-emerald/25'"
@@ -1304,6 +1369,15 @@
                                         <input v-model="editingSiteLocation.siteName" placeholder="Nume șantier"
                                                class="w-full glass-input rounded-xl p-3 text-xs font-black text-white uppercase outline-none">
                                     </div>
+
+                                    <!-- Opțiune Șantier în Regie -->
+                                    <label class="flex items-center justify-between gap-2 bg-slate-950/60 border border-slate-800/80 rounded-xl p-3 cursor-pointer">
+                                        <div>
+                                            <span class="text-[9.5px] font-black uppercase text-indigo-200 block">⏱️ Șantier în Regie</span>
+                                            <span class="text-[8px] font-bold text-slate-400">Permite copierea orelor pe zile + nr. muncitori</span>
+                                        </div>
+                                        <input type="checkbox" v-model="editingSiteLocation.isRegie" class="w-4 h-4 accent-indigo-500">
+                                    </label>
 
                                     <!-- Buton Preia GPS Curent -->
                                     <button type="button" @click="detectCurrentGpsForSite" :disabled="editingSiteLocation.isDetectingGps"
@@ -1826,6 +1900,10 @@
                                         </div>
                                         <input v-model="news.siteLocation" placeholder="📍 Adresă, Coordonate (51.054, 3.717) sau Link Maps (opțional)"
                                                class="w-full glass-input p-3 rounded-xl border-0 text-[11px] font-semibold outline-none text-slate-200">
+                                        <label class="flex items-center gap-2 px-1 pt-0.5 cursor-pointer text-[9.5px] font-black uppercase text-indigo-200">
+                                            <input type="checkbox" v-model="news.siteIsRegie" class="w-4 h-4 accent-indigo-500">
+                                            <span>⏱️ Șantier în Regie (copiere ore pe zile + nr. muncitori)</span>
+                                        </label>
                                     </div>
                                 </div>
 
@@ -2695,7 +2773,7 @@
                 ];
 
                 // Stare adițională
-                const news = ref({ site: '', siteLocation: '', emp: '', empRate: '', empEmail: '' });
+                const news = ref({ site: '', siteLocation: '', siteIsRegie: false, emp: '', empRate: '', empEmail: '' });
                 const empEmails = reactive({});
                 const empRates = reactive({});
                 const priceForm = reactive({});
@@ -4212,6 +4290,7 @@
                     editingSiteLocation.value = {
                         siteId: site.id,
                         siteName: site.name,
+                        isRegie: !!site.isRegie,
                         lat: site.lat || '',
                         lng: site.lng || '',
                         address: site.address || '',
@@ -4276,13 +4355,14 @@
 
                 const saveSiteLocation = async () => {
                     if (!editingSiteLocation.value || !user.value || !isAdmin.value) return;
-                    const { siteId, siteName, lat, lng, address, mapsUrl } = editingSiteLocation.value;
+                    const { siteId, siteName, isRegie, lat, lng, address, mapsUrl } = editingSiteLocation.value;
                     const cleanName = (siteName || '').trim().toUpperCase();
                     if (!cleanName) return;
                     loading.value = true;
                     try {
                         await fsUpdateDoc(fsDoc(db, 'artifacts', appId, 'public', 'data', 'sites', siteId), {
                             name: cleanName,
+                            isRegie: !!isRegie,
                             lat: lat ? String(lat).trim() : '',
                             lng: lng ? String(lng).trim() : '',
                             address: address ? String(address).trim() : '',
@@ -4296,6 +4376,113 @@
                     } finally {
                         loading.value = false;
                     }
+                };
+
+                // =========================================================
+                // MODUL ȘANTIER ÎN REGIE (ORE PE ZILE + NR. MUNCITORI + NETRIMISE)
+                // =========================================================
+                const expandedRegieDays = reactive({});
+
+                const toggleRegieDaysList = (sid) => {
+                    expandedRegieDays[sid] = !expandedRegieDays[sid];
+                };
+
+                const getSiteRegieDays = (site) => {
+                    if (!site) return [];
+                    const sentSet = new Set(Array.isArray(site.regieSentDates) ? site.regieSentDates : []);
+                    const dayMap = {};
+
+                    logs.value.forEach(l => {
+                        if (l.sid !== site.id || !l.date) return;
+                        const h = parseFloat(l.h) || 0;
+                        if (h <= 0) return;
+                        const dateStr = String(l.date).split('T')[0];
+                        if (!dayMap[dateStr]) {
+                            dayMap[dateStr] = { date: dateStr, hours: 0, workers: new Set() };
+                        }
+                        dayMap[dateStr].hours += h;
+                        if (l.eid) dayMap[dateStr].workers.add(l.eid);
+                    });
+
+                    return Object.values(dayMap)
+                        .map(d => ({
+                            date: d.date,
+                            hours: toMoney(d.hours),
+                            workerCount: d.workers.size,
+                            isSent: sentSet.has(d.date)
+                        }))
+                        .sort((a, b) => a.date.localeCompare(b.date));
+                };
+
+                const getSiteUnsentRegieDays = (site) => {
+                    return getSiteRegieDays(site).filter(d => !d.isSent);
+                };
+
+                const toggleRegieDaySent = async (sid, dateStr) => {
+                    if (!user.value || !isAdmin.value || !dateStr) return;
+                    const s = sites.value.find(x => x.id === sid);
+                    if (!s) return;
+                    const current = new Set(Array.isArray(s.regieSentDates) ? s.regieSentDates : []);
+                    let markedSent = false;
+                    if (current.has(dateStr)) {
+                        current.delete(dateStr);
+                        markedSent = false;
+                    } else {
+                        current.add(dateStr);
+                        markedSent = true;
+                    }
+                    try {
+                        await fsUpdateDoc(fsDoc(db, 'artifacts', appId, 'public', 'data', 'sites', sid), {
+                            regieSentDates: Array.from(current).sort()
+                        });
+                        showToast(markedSent ? `✅ Ziua ${dateStr} marcată ca trimisă` : `⏳ Ziua ${dateStr} marcată ca netrimisă`);
+                    } catch (e) {
+                        console.error('Eroare actualizare zi regie:', e);
+                        showToast('❌ Eroare la actualizarea zilei');
+                    }
+                };
+
+                const markAllRegieDaysSent = async (sid) => {
+                    if (!user.value || !isAdmin.value) return;
+                    const s = sites.value.find(x => x.id === sid);
+                    if (!s) return;
+                    const allDates = getSiteRegieDays(s).map(d => d.date);
+                    const merged = Array.from(new Set([...(Array.isArray(s.regieSentDates) ? s.regieSentDates : []), ...allDates])).sort();
+                    try {
+                        await fsUpdateDoc(fsDoc(db, 'artifacts', appId, 'public', 'data', 'sites', sid), {
+                            regieSentDates: merged
+                        });
+                        showToast('✅ Toate zilele de regie marcate ca trimise!');
+                    } catch (e) {
+                        console.error('Eroare marcare zile regie:', e);
+                        showToast('❌ Eroare la marcarea zilelor');
+                    }
+                };
+
+                const copySiteRegieHours = (site, onlyUnsent = true) => {
+                    if (!site) return;
+                    const allDays = getSiteRegieDays(site);
+                    if (allDays.length === 0) {
+                        showToast('⚠️ Nu există ore pontate pe acest șantier');
+                        return;
+                    }
+                    const unsent = allDays.filter(d => !d.isSent);
+                    const list = (onlyUnsent && unsent.length > 0) ? unsent : allDays;
+
+                    let msg = `⏱️ *ORE REGIE - ${site.name}*\n`;
+                    msg += `━━━━━━━━━━━━━━━━━━━━━\n`;
+                    let totalHours = 0;
+
+                    list.forEach(d => {
+                        totalHours += d.hours;
+                        const wLabel = d.workerCount === 1 ? '1 muncitor' : `${d.workerCount} muncitori`;
+                        msg += `• [${d.date}] ${wLabel}: *${d.hours} ore*\n`;
+                    });
+
+                    msg += `━━━━━━━━━━━━━━━━━━━━━\n`;
+                    const daysLabel = list.length === 1 ? '1 zi' : `${list.length} zile`;
+                    msg += `🕒 *Total:* ${toMoney(totalHours)} ore (${daysLabel})`;
+                    copyTextToClipboard(msg);
                 };
 
                 const removeItemFromSite = async (sid, iid) => {
@@ -4375,6 +4562,8 @@
                     }
                     await fsAddDoc(fsCollection(db, 'artifacts', appId, 'public', 'data', 'sites'), { 
                         name: news.value.site.trim().toUpperCase(),
+                        isRegie: !!news.value.siteIsRegie,
+                        regieSentDates: [],
                         lat,
                         lng,
                         address,
@@ -4386,6 +4575,7 @@
                     }); 
                     news.value.site = ''; 
                     news.value.siteLocation = '';
+                    news.value.siteIsRegie = false;
                     showToast('🏗️ Șantier adăugat!');
                 };
 
@@ -5298,6 +5488,10 @@
                     getSiteObject, hasSiteLocation, getSiteLocationSummary,
                     openInWaze, openInMaps, copySiteLocation, openEditSiteLocation, cancelEditSiteLocation,
                     detectCurrentGpsForSite, handleLocationQuickPaste, saveSiteLocation,
+
+                    // Șantier în Regie (Ore pe Zile + Nr. Muncitori + Netrimise)
+                    expandedRegieDays, toggleRegieDaysList, getSiteRegieDays, getSiteUnsentRegieDays,
+                    toggleRegieDaySent, markAllRegieDaysSent, copySiteRegieHours,
 
                     // Modul Flotă & Scadențe Documente
                     fleetDocs, fleetList, fleetUrgentItems, fleetUrgentCount, newFleet, deletingFleetId, fleetPresets,
