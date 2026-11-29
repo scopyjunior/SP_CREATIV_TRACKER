@@ -28,13 +28,21 @@
             });
         }
     </script>
-    <!-- Outfit Font -->
+    <!-- Outfit Font & Preconnect CDN-uri pentru pornire rapidă pe 4G/5G -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="preconnect" href="https://cdn.tailwindcss.com" crossorigin>
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@100..900&display=swap" rel="stylesheet">
     
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+    <script>
+        if (!window.Vue) {
+            document.write('<script src="https://unpkg.com/vue@3.5.13/dist/vue.global.prod.js"><\/script>');
+        }
+    </script>
     <script>
         tailwind.config = {
             theme: {
@@ -167,6 +175,24 @@
         <div class="absolute bottom-[-10%] right-[-15%] w-[60%] h-[60%] rounded-full bg-brand-violet/10 blur-[130px] pointer-events-none"></div>
     </div>
 
+    <!-- Ecran de recuperare dacă rețeaua mobilă blochează încărcarea scripturilor -->
+    <div id="boot-fallback" style="display:none; position:fixed; inset:0; z-index:999; background:#030712; color:#e2e8f0; align-items:center; justify-content:center; padding:24px; text-align:center; font-family:Outfit,sans-serif;">
+        <div style="max-width:320px; background:rgba(15,23,42,0.9); border:1px solid rgba(71,85,105,0.5); border-radius:24px; padding:24px;">
+            <div style="font-size:28px; margin-bottom:10px;">📡</div>
+            <div style="font-size:13px; font-weight:900; text-transform:uppercase; letter-spacing:0.08em; margin-bottom:8px;">Conexiune lentă detectată</div>
+            <div style="font-size:12px; color:#94a3b8; margin-bottom:18px; line-height:1.45;">Semnalul mobil pare slab sau instabil. Verifică conexiunea și apasă mai jos.</div>
+            <button onclick="window.location.reload()" style="width:100%; padding:12px 16px; border:0; border-radius:14px; background:linear-gradient(90deg,#6366f1,#8b5cf6); color:#fff; font-size:12px; font-weight:900; text-transform:uppercase; letter-spacing:0.08em; cursor:pointer;">🔄 Reîncarcă Aplicația</button>
+        </div>
+    </div>
+    <script>
+        setTimeout(function () {
+            if (!window.__spCreativMounted) {
+                var el = document.getElementById('boot-fallback');
+                if (el) el.style.display = 'flex';
+            }
+        }, 8000);
+    </script>
+
     <div id="app" v-cloak class="flex flex-col min-h-screen">
 
         <!-- NOTIFICARE TOAST PLUTITOARE -->
@@ -237,6 +263,17 @@
                         </div>
                     </div>
                 </header>
+
+                <!-- INDICATOR MOD OFFLINE (SEMNAL SLAB / SUBSOL) -->
+                <div v-if="!isOnline"
+                     class="bg-brand-amber/20 border-b border-brand-amber/40 px-4 py-2 backdrop-blur-md">
+                    <div class="max-w-lg mx-auto flex items-center justify-center gap-2 text-center">
+                        <span class="text-xs">📡</span>
+                        <span class="text-[9px] font-black uppercase text-amber-200 tracking-wider">
+                            Mod Offline — lucrezi din cache (se sincronizează automat la semnal)
+                        </span>
+                    </div>
+                </div>
 
                 <!-- BANNER URGENT ALERTE FLOTĂ & DOCUMENTE (< 30 ZILE SAU EXPIRATE) -->
                 <div v-if="isAdmin && fleetUrgentCount > 0 && view !== 'fleet'"
@@ -981,7 +1018,7 @@
                                         </div>
                                     </div>
                                     
-                                    <!-- BANDĂ ȘANTIER ÎN REGIE (ORE DIN PONTAJ PE ZILE + NR. MUNCITORI + NETRIMISE) -->
+                                    <!-- BANDĂ ȘANTIER ÎN REGIE (CATEGORII CALIFICAT/AJUTOR + TARIF CLIENT + NETRIMISE) -->
                                     <div v-if="site.isRegie"
                                          :class="getSiteUnsentRegieDays(site).length > 0 ? 'bg-brand-indigo/15 border-brand-indigo/40' : 'bg-brand-emerald/10 border-brand-emerald/25'"
                                          class="p-3.5 rounded-2xl border space-y-2.5">
@@ -1007,6 +1044,11 @@
                                                         title="Marchează toate zilele ca trimise">
                                                     ✅ Trimise
                                                 </button>
+                                                <button type="button" @click="addRegieHoursToDeviz(site, true)" :disabled="loading"
+                                                        class="text-[8.5px] font-black uppercase px-2.5 py-1.5 rounded-xl bg-brand-indigo/20 hover:bg-brand-indigo/30 text-indigo-200 border border-brand-indigo/40 active:scale-95 transition-all"
+                                                        title="Adaugă automat orele pe categorii în devizul șantierului">
+                                                    ➕ În Deviz
+                                                </button>
                                                 <button v-if="getSiteUnsentRegieDays(site).length > 0 && getSiteUnsentRegieDays(site).length < getSiteRegieDays(site).length"
                                                         type="button" @click="copySiteRegieHours(site, false)"
                                                         class="text-[8px] font-black uppercase px-2 py-1.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 border border-slate-700/70 active:scale-95 transition-all"
@@ -1016,7 +1058,20 @@
                                             </div>
                                         </div>
 
-                                        <!-- Listă pliabilă pe zile cu comutator individual Netrimis / Trimis -->
+                                        <!-- Sumar Privat Admin pe Categorii (Calificat / Ajutor + Estimat €) -->
+                                        <div v-if="getSiteRegieDays(site).length > 0" class="bg-slate-950/55 rounded-xl px-3 py-2 border border-slate-800/70 flex justify-between items-center gap-2 flex-wrap text-[8.5px]">
+                                            <div class="flex items-center gap-2 flex-wrap">
+                                                <span v-for="c in getSiteRegieSummary(site, true).categories" :key="c.category"
+                                                      class="font-black text-slate-200">
+                                                    {{ c.category }}: <span class="text-brand-indigo">{{ c.hours }}h</span><span v-if="c.avgRate > 0" class="text-slate-400 font-bold"> (€{{ c.avgRate }}/h)</span>
+                                                </span>
+                                            </div>
+                                            <span v-if="getSiteRegieSummary(site, true).hasPricedRates" class="font-black text-brand-emerald shrink-0">
+                                                💶 €{{ getSiteRegieSummary(site, true).totalBillable.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) }}
+                                            </span>
+                                        </div>
+
+                                        <!-- Listă pliabilă pe zile cu defalcare pe categorii și comutator Netrimis / Trimis -->
                                         <div v-if="getSiteRegieDays(site).length > 0" class="pt-1 border-t border-slate-800/50">
                                             <button type="button" @click="toggleRegieDaysList(site.id)"
                                                     class="w-full flex justify-between items-center text-[8px] font-black uppercase text-slate-400 hover:text-slate-200 py-0.5">
@@ -1027,9 +1082,12 @@
                                                 <div v-for="d in getSiteRegieDays(site)" :key="d.date"
                                                      class="flex justify-between items-center gap-2 bg-slate-950/60 px-3 py-2 rounded-xl border border-slate-800/70 text-[9px]">
                                                     <div class="min-w-0">
-                                                        <span class="font-mono font-black text-slate-200">{{ d.date }}</span>
-                                                        <span class="text-slate-400 font-bold ml-1.5">
-                                                            {{ d.workerCount }} {{ d.workerCount === 1 ? 'muncitor' : 'muncitori' }} • <strong class="text-brand-indigo">{{ d.hours }}h</strong>
+                                                        <div class="flex items-center gap-1.5 flex-wrap">
+                                                            <span class="font-mono font-black text-slate-200">{{ d.date }}</span>
+                                                            <strong class="text-brand-indigo">{{ d.hours }}h</strong>
+                                                        </div>
+                                                        <span class="text-[8px] text-slate-400 font-bold block mt-0.5">
+                                                            {{ d.categoriesSummary }}
                                                         </span>
                                                     </div>
                                                     <button type="button" @click="toggleRegieDaySent(site.id, d.date)"
@@ -1946,6 +2004,30 @@
                                             </button>
                                         </div>
 
+                                        <!-- Categorie & Tarif Facturare Client (Regie) -->
+                                        <div class="border-t border-slate-850 pt-2.5 flex items-center justify-between gap-2 flex-wrap">
+                                            <div class="flex items-center gap-1.5">
+                                                <span class="text-[8px] font-black uppercase text-slate-500">🏷️ Regie:</span>
+                                                <button type="button" @click="setEmpBillingCategory(e.id, 'Calificat')"
+                                                        :class="getEmpBillingCategory(e) === 'Calificat' ? 'bg-brand-indigo text-white border-brand-indigo' : 'bg-slate-900/70 text-slate-400 border-slate-800'"
+                                                        class="text-[8px] font-black uppercase px-2 py-1 rounded-lg border active:scale-95 transition-all">
+                                                    Calificat
+                                                </button>
+                                                <button type="button" @click="setEmpBillingCategory(e.id, 'Ajutor')"
+                                                        :class="getEmpBillingCategory(e) === 'Ajutor' ? 'bg-brand-amber text-slate-950 border-brand-amber' : 'bg-slate-900/70 text-slate-400 border-slate-800'"
+                                                        class="text-[8px] font-black uppercase px-2 py-1 rounded-lg border active:scale-95 transition-all">
+                                                    Ajutor
+                                                </button>
+                                            </div>
+                                            <div class="flex items-center gap-1 glass-input rounded-lg px-2 py-1" title="Tarif facturat la client (€/h) — separat de salariul muncitorului">
+                                                <span class="text-[8px] font-black text-slate-400 uppercase">Client €</span>
+                                                <input v-model.number="empBillingRates[e.id]" type="number" step="0.5" min="0" placeholder="25"
+                                                       @blur="updateEmpBillingRate(e.id)"
+                                                       class="w-10 bg-transparent text-[10px] font-black text-indigo-200 text-center outline-none">
+                                                <span class="text-[8px] font-black text-slate-400">/h</span>
+                                            </div>
+                                        </div>
+
                                         <div class="border-t border-slate-850 pt-2.5">
                                             <div class="flex flex-col gap-1">
                                                 <label class="text-[8px] font-black uppercase text-slate-500">Email Conectare Asociat</label>
@@ -2648,9 +2730,12 @@
         import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
         import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, initializeAuth, indexedDBLocalPersistence, browserLocalPersistence } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
         
-        // Importuri Firestore
+        // Importuri Firestore (cu cache offline persistent + auto-detect long polling pentru iOS 4G/5G)
         import { 
-            getFirestore as initFirestore, 
+            getFirestore as initFirestore,
+            initializeFirestore,
+            persistentLocalCache,
+            persistentMultipleTabManager,
             collection as fsCollection, 
             doc as fsDoc, 
             addDoc as fsAddDoc, 
@@ -2684,7 +2769,22 @@
             auth = getAuth(fbApp);
         }
 
-        const db = initFirestore(fbApp);
+        let db;
+        try {
+            db = initializeFirestore(fbApp, {
+                localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+                experimentalAutoDetectLongPolling: true
+            });
+        } catch (e) {
+            console.warn("Inițializare Firestore cache persistent de rezervă:", e);
+            try {
+                db = initializeFirestore(fbApp, {
+                    experimentalAutoDetectLongPolling: true
+                });
+            } catch (e2) {
+                db = initFirestore(fbApp);
+            }
+        }
         const appId = 'sp-creativ-final';
 
         createApp({
@@ -2696,6 +2796,7 @@
                 const view = ref('log');
                 const loading = ref(true);
                 const toastMessage = ref('');
+                const isOnline = ref(typeof navigator !== 'undefined' ? navigator.onLine : true);
 
                 const sites = ref([]);
                 const employees = ref([]);
@@ -2776,6 +2877,7 @@
                 const news = ref({ site: '', siteLocation: '', siteIsRegie: false, emp: '', empRate: '', empEmail: '' });
                 const empEmails = reactive({});
                 const empRates = reactive({});
+                const empBillingRates = reactive({});
                 const priceForm = reactive({});
                 const payrollStatus = ref([]);
                 const historyFilters = reactive({ eid: '', sid: '' });
@@ -2929,6 +3031,7 @@
                         employees.value.forEach(e => {
                             if (e.email) empEmails[e.id] = e.email;
                             if (empRates[e.id] === undefined) empRates[e.id] = parseFloat(e.rate) || 0;
+                            if (empBillingRates[e.id] === undefined) empBillingRates[e.id] = parseFloat(e.billingRate) || '';
                         });
                         const firstActiveEmp = employees.value.find(e => !e.isArchived) || employees.value[0];
                         if (!settleForm.eid && firstActiveEmp) {
@@ -2964,6 +3067,19 @@
                 };
 
                 onMounted(async () => {
+                    window.__spCreativMounted = true;
+                    const bootFallback = document.getElementById('boot-fallback');
+                    if (bootFallback) bootFallback.remove();
+
+                    window.addEventListener('online', () => {
+                        isOnline.value = true;
+                        showToast('🟢 Conexiune restabilită — sincronizare activă');
+                    });
+                    window.addEventListener('offline', () => {
+                        isOnline.value = false;
+                        showToast('📡 Fără semnal — lucrezi din cache local');
+                    });
+
                     onAuthStateChanged(auth, (u) => {
                         user.value = u;
                         if(u) {
@@ -3773,7 +3889,45 @@
                     return toMoney(total);
                 };
 
-                const getAllTimeSiteHours = (sid) => logs.value.filter(l => l.sid === sid).reduce((a, b) => a + (parseFloat(b.h)||0), 0);
+                // Indexare rapidă O(1) pentru pontaje, muncitori și deconturi (performanță optimă pe volume mari)
+                const employeesById = computed(() => {
+                    const map = {};
+                    employees.value.forEach(e => { map[e.id] = e; });
+                    return map;
+                });
+
+                const logsIndex = computed(() => {
+                    const bySite = {};
+                    const siteHours = {};
+                    const byEmp = {};
+                    const empHours = {};
+
+                    logs.value.forEach(l => {
+                        const h = parseFloat(l.h) || 0;
+                        if (l.sid) {
+                            if (!bySite[l.sid]) bySite[l.sid] = [];
+                            bySite[l.sid].push(l);
+                            siteHours[l.sid] = (siteHours[l.sid] || 0) + h;
+                        }
+                        if (l.eid) {
+                            if (!byEmp[l.eid]) byEmp[l.eid] = [];
+                            byEmp[l.eid].push(l);
+                            empHours[l.eid] = (empHours[l.eid] || 0) + h;
+                        }
+                    });
+
+                    return { bySite, siteHours, byEmp, empHours };
+                });
+
+                const settlementCountByEmp = computed(() => {
+                    const counts = {};
+                    settlements.value.forEach(s => {
+                        if (s.eid) counts[s.eid] = (counts[s.eid] || 0) + 1;
+                    });
+                    return counts;
+                });
+
+                const getAllTimeSiteHours = (sid) => toMoney(logsIndex.value.siteHours[sid] || 0);
 
                 const calculateSiteYield = (sid) => {
                     const rev = calculateSiteTotal(sid);
@@ -4379,9 +4533,48 @@
                 };
 
                 // =========================================================
-                // MODUL ȘANTIER ÎN REGIE (ORE PE ZILE + NR. MUNCITORI + NETRIMISE)
+                // MODUL ȘANTIER ÎN REGIE (CATEGORII CALIFICAT/AJUTOR + TARIF CLIENT)
                 // =========================================================
                 const expandedRegieDays = reactive({});
+
+                const getEmpBillingCategory = (emp) => {
+                    const cat = (emp?.billingCategory || '').trim();
+                    return cat || 'Calificat';
+                };
+
+                const getEmpBillingRate = (emp) => parseFloat(emp?.billingRate) || 0;
+
+                const setEmpBillingCategory = async (id, category) => {
+                    if (!user.value || !isAdmin.value) return;
+                    try {
+                        await fsUpdateDoc(fsDoc(db, 'artifacts', appId, 'public', 'data', 'employees', id), {
+                            billingCategory: category
+                        });
+                        showToast(`🏷️ Categorie actualizată: ${category}`);
+                    } catch (e) {
+                        console.error('Eroare actualizare categorie:', e);
+                        showToast('❌ Eroare la actualizarea categoriei');
+                    }
+                };
+
+                const updateEmpBillingRate = async (id) => {
+                    if (!user.value || !isAdmin.value) return;
+                    const r = parseFloat(empBillingRates[id]) || 0;
+                    try {
+                        await fsUpdateDoc(fsDoc(db, 'artifacts', appId, 'public', 'data', 'employees', id), {
+                            billingRate: r
+                        });
+                        showToast(`💶 Tarif client salvat (€${r}/h)`);
+                    } catch (e) {
+                        console.error('Eroare actualizare tarif client:', e);
+                        showToast('❌ Eroare la salvarea tarifului client');
+                    }
+                };
+
+                const sortRegieCategories = (list) => {
+                    const order = { 'Calificat': 1, 'Ajutor': 2 };
+                    return [...list].sort((a, b) => (order[a.category] || 99) - (order[b.category] || 99) || a.category.localeCompare(b.category));
+                };
 
                 const toggleRegieDaysList = (sid) => {
                     expandedRegieDays[sid] = !expandedRegieDays[sid];
@@ -4392,30 +4585,137 @@
                     const sentSet = new Set(Array.isArray(site.regieSentDates) ? site.regieSentDates : []);
                     const dayMap = {};
 
-                    logs.value.forEach(l => {
-                        if (l.sid !== site.id || !l.date) return;
+                    const siteLogs = logsIndex.value.bySite[site.id] || [];
+                    const empMap = employeesById.value;
+                    siteLogs.forEach(l => {
+                        if (!l.date) return;
                         const h = parseFloat(l.h) || 0;
                         if (h <= 0) return;
                         const dateStr = String(l.date).split('T')[0];
+                        const emp = empMap[l.eid];
+                        const cat = getEmpBillingCategory(emp);
+                        const bRate = getEmpBillingRate(emp);
+
                         if (!dayMap[dateStr]) {
-                            dayMap[dateStr] = { date: dateStr, hours: 0, workers: new Set() };
+                            dayMap[dateStr] = { date: dateStr, hours: 0, workers: new Set(), billableAmount: 0, byCat: {} };
                         }
                         dayMap[dateStr].hours += h;
+                        dayMap[dateStr].billableAmount += h * bRate;
                         if (l.eid) dayMap[dateStr].workers.add(l.eid);
+
+                        if (!dayMap[dateStr].byCat[cat]) {
+                            dayMap[dateStr].byCat[cat] = { category: cat, hours: 0, workers: new Set(), billableAmount: 0 };
+                        }
+                        dayMap[dateStr].byCat[cat].hours += h;
+                        dayMap[dateStr].byCat[cat].billableAmount += h * bRate;
+                        if (l.eid) dayMap[dateStr].byCat[cat].workers.add(l.eid);
                     });
 
                     return Object.values(dayMap)
-                        .map(d => ({
-                            date: d.date,
-                            hours: toMoney(d.hours),
-                            workerCount: d.workers.size,
-                            isSent: sentSet.has(d.date)
-                        }))
+                        .map(d => {
+                            const categories = sortRegieCategories(
+                                Object.values(d.byCat).map(c => ({
+                                    category: c.category,
+                                    hours: toMoney(c.hours),
+                                    workerCount: c.workers.size,
+                                    billableAmount: toMoney(c.billableAmount)
+                                }))
+                            );
+                            const categoriesSummary = categories
+                                .map(c => `${c.workerCount} ${c.category} (${c.hours}h)`)
+                                .join(', ');
+                            return {
+                                date: d.date,
+                                hours: toMoney(d.hours),
+                                workerCount: d.workers.size,
+                                billableAmount: toMoney(d.billableAmount),
+                                categories,
+                                categoriesSummary,
+                                isSent: sentSet.has(d.date)
+                            };
+                        })
                         .sort((a, b) => a.date.localeCompare(b.date));
                 };
 
                 const getSiteUnsentRegieDays = (site) => {
                     return getSiteRegieDays(site).filter(d => !d.isSent);
+                };
+
+                const getSiteRegieSummary = (site, onlyUnsent = true) => {
+                    const allDays = getSiteRegieDays(site);
+                    const unsent = allDays.filter(d => !d.isSent);
+                    const list = (onlyUnsent && unsent.length > 0) ? unsent : allDays;
+
+                    const catTotals = {};
+                    let totalHours = 0;
+                    let totalBillable = 0;
+
+                    list.forEach(d => {
+                        totalHours += d.hours;
+                        totalBillable += d.billableAmount;
+                        d.categories.forEach(c => {
+                            if (!catTotals[c.category]) {
+                                catTotals[c.category] = { category: c.category, hours: 0, billableAmount: 0 };
+                            }
+                            catTotals[c.category].hours += c.hours;
+                            catTotals[c.category].billableAmount += c.billableAmount;
+                        });
+                    });
+
+                    const categories = sortRegieCategories(
+                        Object.values(catTotals).map(c => ({
+                            category: c.category,
+                            hours: toMoney(c.hours),
+                            billableAmount: toMoney(c.billableAmount),
+                            avgRate: c.hours > 0 ? toMoney(c.billableAmount / c.hours) : 0
+                        }))
+                    );
+
+                    return {
+                        days: list,
+                        daysCount: list.length,
+                        totalHours: toMoney(totalHours),
+                        totalBillable: toMoney(totalBillable),
+                        hasPricedRates: totalBillable > 0,
+                        categories
+                    };
+                };
+
+                const addRegieHoursToDeviz = async (site, onlyUnsent = true) => {
+                    if (!user.value || !isAdmin.value || !site) return;
+                    const summary = getSiteRegieSummary(site, onlyUnsent);
+                    if (summary.daysCount === 0 || summary.categories.length === 0) {
+                        showToast('⚠️ Nu există ore de adăugat');
+                        return;
+                    }
+
+                    const firstDate = summary.days[0].date;
+                    const lastDate = summary.days[summary.days.length - 1].date;
+                    const rangeTag = firstDate === lastDate ? firstDate : `${firstDate} → ${lastDate}`;
+
+                    const newItems = summary.categories.map((c, idx) => ({
+                        id: Date.now() + idx + Math.floor(Math.random() * 1000),
+                        desc: `Regie ${c.category} (${rangeTag})`,
+                        qty: c.hours,
+                        unit: 'ore',
+                        price: c.avgRate,
+                        paidPercent: 0,
+                        isExtra: false,
+                        date: lastDate,
+                        sentToManager: false
+                    }));
+
+                    loading.value = true;
+                    try {
+                        const items = [...(site.pricingItems || []), ...newItems];
+                        await fsUpdateDoc(fsDoc(db, 'artifacts', appId, 'public', 'data', 'sites', site.id), { pricingItems: items });
+                        showToast(`✅ ${newItems.length} ${newItems.length === 1 ? 'linie Regie adăugată' : 'linii Regie adăugate'} în deviz!`);
+                    } catch (e) {
+                        console.error('Eroare adăugare regie în deviz:', e);
+                        showToast('❌ Eroare la adăugarea în deviz');
+                    } finally {
+                        loading.value = false;
+                    }
                 };
 
                 const toggleRegieDaySent = async (sid, dateStr) => {
@@ -4461,27 +4761,28 @@
 
                 const copySiteRegieHours = (site, onlyUnsent = true) => {
                     if (!site) return;
-                    const allDays = getSiteRegieDays(site);
-                    if (allDays.length === 0) {
+                    const summary = getSiteRegieSummary(site, onlyUnsent);
+                    if (summary.daysCount === 0) {
                         showToast('⚠️ Nu există ore pontate pe acest șantier');
                         return;
                     }
-                    const unsent = allDays.filter(d => !d.isSent);
-                    const list = (onlyUnsent && unsent.length > 0) ? unsent : allDays;
 
                     let msg = `⏱️ *ORE REGIE - ${site.name}*\n`;
                     msg += `━━━━━━━━━━━━━━━━━━━━━\n`;
-                    let totalHours = 0;
 
-                    list.forEach(d => {
-                        totalHours += d.hours;
-                        const wLabel = d.workerCount === 1 ? '1 muncitor' : `${d.workerCount} muncitori`;
-                        msg += `• [${d.date}] ${wLabel}: *${d.hours} ore*\n`;
+                    summary.days.forEach(d => {
+                        msg += `• [${d.date}] ${d.categoriesSummary} — *${d.hours} ore*\n`;
                     });
 
                     msg += `━━━━━━━━━━━━━━━━━━━━━\n`;
-                    const daysLabel = list.length === 1 ? '1 zi' : `${list.length} zile`;
-                    msg += `🕒 *Total:* ${toMoney(totalHours)} ore (${daysLabel})`;
+                    if (summary.categories.length > 1) {
+                        msg += `📊 *Sumar pe categorii:*\n`;
+                        summary.categories.forEach(c => {
+                            msg += `• ${c.category}: *${c.hours} ore*\n`;
+                        });
+                    }
+                    const daysLabel = summary.daysCount === 1 ? '1 zi' : `${summary.daysCount} zile`;
+                    msg += `🕒 *Total:* ${summary.totalHours} ore (${daysLabel})`;
                     copyTextToClipboard(msg);
                 };
 
@@ -4765,7 +5066,7 @@
                     }
                 };
 
-                const getSiteLogCount = (sid) => logs.value.filter(l => l.sid === sid).length;
+                const getSiteLogCount = (sid) => (logsIndex.value.bySite[sid] || []).length;
 
                 const canPermanentlyDeleteSite = (site) => {
                     if (!site) return false;
@@ -4807,9 +5108,9 @@
                     }
                 };
 
-                const getEmpLogCount = (eid) => logs.value.filter(l => l.eid === eid).length;
-                const getEmpAllTimeHours = (eid) => toMoney(logs.value.filter(l => l.eid === eid).reduce((sum, l) => sum + (parseFloat(l.h) || 0), 0));
-                const getEmpSettlementCount = (eid) => settlements.value.filter(s => s.eid === eid).length;
+                const getEmpLogCount = (eid) => (logsIndex.value.byEmp[eid] || []).length;
+                const getEmpAllTimeHours = (eid) => toMoney(logsIndex.value.empHours[eid] || 0);
+                const getEmpSettlementCount = (eid) => settlementCountByEmp.value[eid] || 0;
 
                 const canPermanentlyDeleteEmp = (emp) => {
                     if (!emp) return false;
@@ -5460,7 +5761,7 @@
                 };
 
                 return { 
-                    user, authForm, authLoading, authError, handleLogin, handleLogout, view, sites, employees, logs, form, news, priceForm, loading, toastMessage,
+                    user, authForm, authLoading, authError, handleLogin, handleLogout, view, sites, employees, logs, form, news, priceForm, loading, toastMessage, isOnline,
                     statTimeframe, timeOffset, currentTimeLabel, isAdmin, empEmails, empRates, selectedMonth, formatMonth,
                     activeSites, activeEmployees, archivedSites, archivedEmployees, showArchived, employeesLoaded, historyFilters, deletingLogId, deletingSiteId, permanentDeletingSiteId, deletingEmpId, permanentDeletingEmpId, deletingSettlementId, deletingSiteItemKey,
                     toggleEmp, saveLabor, deleteLog, addItemToSite, removeItemFromSite, togglePaid, addSite, addEmp, linkEmpEmail, unlinkEmpEmail, archiveSite, archiveEmp, restoreSite, restoreEmp, getSiteLogCount, canPermanentlyDeleteSite, permanentlyDeleteSite, getEmpLogCount, getEmpAllTimeHours, getEmpSettlementCount, canPermanentlyDeleteEmp, permanentlyDeleteEmp, updateEmpRate, updateItemPaymentPercent,
@@ -5489,9 +5790,10 @@
                     openInWaze, openInMaps, copySiteLocation, openEditSiteLocation, cancelEditSiteLocation,
                     detectCurrentGpsForSite, handleLocationQuickPaste, saveSiteLocation,
 
-                    // Șantier în Regie (Ore pe Zile + Nr. Muncitori + Netrimise)
-                    expandedRegieDays, toggleRegieDaysList, getSiteRegieDays, getSiteUnsentRegieDays,
-                    toggleRegieDaySent, markAllRegieDaysSent, copySiteRegieHours,
+                    // Șantier în Regie (Categorii Calificat/Ajutor + Tarif Client + Netrimise)
+                    empBillingRates, getEmpBillingCategory, getEmpBillingRate, setEmpBillingCategory, updateEmpBillingRate,
+                    expandedRegieDays, toggleRegieDaysList, getSiteRegieDays, getSiteUnsentRegieDays, getSiteRegieSummary,
+                    addRegieHoursToDeviz, toggleRegieDaySent, markAllRegieDaysSent, copySiteRegieHours,
 
                     // Modul Flotă & Scadențe Documente
                     fleetDocs, fleetList, fleetUrgentItems, fleetUrgentCount, newFleet, deletingFleetId, fleetPresets,
