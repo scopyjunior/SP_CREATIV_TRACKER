@@ -453,18 +453,84 @@
 
                                 <div class="space-y-2">
                                     <label class="text-[9px] font-black text-slate-400 uppercase tracking-widest">Selectează Echipa</label>
-                                    <div class="grid grid-cols-1 gap-2 max-h-60 overflow-y-auto pr-1 custom-scrollbar">
-                                        <button v-for="e in activeEmployees" :key="e.id" @click="toggleEmp(e.id)" 
-                                               :class="form.selected.includes(e.id) ? 'bg-gradient-to-r from-brand-indigo to-brand-violet text-white shadow-lg shadow-brand-indigo/10 border-transparent' : 'bg-slate-900/30 text-slate-400 border-slate-800/80'"
-                                               class="p-4 rounded-2xl font-bold text-left flex justify-between items-center transition-all border hover:border-slate-700/80">
-                                            <div class="flex flex-col">
-                                                <span class="text-xs" :class="form.selected.includes(e.id) ? 'text-white' : 'text-slate-200'">{{e.name}}</span>
-                                                <span class="text-[8px] uppercase tracking-wide mt-0.5" :class="form.selected.includes(e.id) ? 'text-indigo-200' : 'text-slate-400'">
-                                                    Total pe data aleasă: {{ getSelectedDateEmpHours(e.id) }}h
-                                                </span>
+                                    <div class="grid grid-cols-1 gap-2 max-h-96 overflow-y-auto pr-1 custom-scrollbar">
+                                        <div v-for="e in activeEmployees" :key="e.id"
+                                             :class="form.selected.includes(e.id) ? 'bg-gradient-to-r from-brand-indigo to-brand-violet text-white shadow-lg shadow-brand-indigo/10 border-transparent' : 'bg-slate-900/35 text-slate-400 border-slate-800/80 hover:border-slate-700/80'"
+                                             class="rounded-2xl border transition-all overflow-hidden">
+                                            <!-- Zonă clicabilă pentru selectare pontaj nou -->
+                                            <div @click="toggleEmp(e.id)" class="p-3.5 font-bold text-left flex justify-between items-center cursor-pointer active:opacity-80">
+                                                <div class="flex flex-col min-w-0 pr-2">
+                                                    <span class="text-xs truncate" :class="form.selected.includes(e.id) ? 'text-white' : 'text-slate-200'">{{e.name}}</span>
+                                                    <span class="text-[8px] uppercase tracking-wide mt-0.5 truncate"
+                                                          :class="form.selected.includes(e.id) ? 'text-indigo-200' : getSelectedDateEmpHours(e.id) > 0 ? 'text-brand-emerald font-bold' : 'text-slate-400'">
+                                                        {{ getSelectedDateEmpSummary(e.id) }}
+                                                    </span>
+                                                </div>
+                                                <span v-if="form.selected.includes(e.id)" class="bg-white/20 w-5 h-5 rounded-full flex items-center justify-center text-xs shrink-0">✓</span>
                                             </div>
-                                            <span v-if="form.selected.includes(e.id)" class="bg-white/20 w-5 h-5 rounded-full flex items-center justify-center text-xs">✓</span>
-                                        </button>
+
+                                            <!-- Pontaje deja salvate pe data selectată (Edit & Șterge direct aici) -->
+                                            <div v-if="getSelectedDateEmpLogs(e.id).length > 0"
+                                                 :class="form.selected.includes(e.id) ? 'bg-slate-950/25 border-white/15' : 'bg-slate-950/55 border-slate-800/70'"
+                                                 class="border-t px-3 py-2 space-y-1.5">
+                                                <div v-for="log in getSelectedDateEmpLogs(e.id)" :key="log.id"
+                                                     class="flex justify-between items-center gap-2">
+                                                    <div class="flex items-center gap-1.5 min-w-0">
+                                                        <span class="text-[8px] font-black px-1.5 py-0.5 rounded-md shrink-0"
+                                                              :class="form.selected.includes(e.id) ? 'bg-white/20 text-white' : 'bg-brand-emerald/15 text-brand-emerald border border-brand-emerald/30'">
+                                                            {{ parseFloat(log.h) || 0 }}h
+                                                        </span>
+                                                        <span class="text-[8.5px] font-extrabold uppercase truncate"
+                                                              :class="form.selected.includes(e.id) ? 'text-indigo-100' : 'text-slate-300'">
+                                                            🏗️ {{ getSiteName(log.sid) }}
+                                                        </span>
+                                                    </div>
+                                                    <div class="flex items-center gap-1 shrink-0">
+                                                        <button type="button" @click.stop="openEditLog(log)"
+                                                                :class="form.selected.includes(e.id) ? 'bg-white/15 hover:bg-white/25 text-white border-white/20' : 'bg-slate-900/90 hover:border-brand-indigo/40 text-slate-300 hover:text-brand-indigo border-slate-800'"
+                                                                class="px-2 py-1 rounded-lg border text-[10px] active:scale-90 transition-all"
+                                                                title="Editează pontajul">
+                                                            ✏️
+                                                        </button>
+                                                        <button type="button" @click.stop="deleteLog(log.id)"
+                                                                :class="deletingLogId === log.id
+                                                                    ? 'bg-brand-rose text-white border-brand-rose px-2 py-1 text-[8px] font-black uppercase'
+                                                                    : form.selected.includes(e.id)
+                                                                        ? 'bg-white/15 hover:bg-brand-rose/80 text-white border-white/20 px-2 py-1 text-[10px] font-black'
+                                                                        : 'bg-slate-900/90 text-brand-rose/70 hover:text-brand-rose border-slate-800 px-2 py-1 text-[10px] font-black'"
+                                                                class="rounded-lg border active:scale-90 transition-all"
+                                                                title="Șterge pontajul">
+                                                            {{ deletingLogId === log.id ? 'Confirmi?' : '✕' }}
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Rezervă discretă doar dacă există pontaje pe această dată de la muncitori arhivați -->
+                                <div v-if="selectedDateArchivedLogs.length > 0" class="mt-4 bg-slate-950/55 border border-slate-800/80 rounded-2xl p-3 space-y-2">
+                                    <span class="text-[8px] font-black uppercase text-slate-400 tracking-widest block">
+                                        📦 Pontaje muncitori arhivați pe {{ form.date }}
+                                    </span>
+                                    <div v-for="log in selectedDateArchivedLogs" :key="log.id" class="flex justify-between items-center gap-2">
+                                        <div class="min-w-0">
+                                            <span class="text-[10px] font-bold text-slate-200">{{ getEmpName(log.eid) }}</span>
+                                            <span class="text-[8.5px] font-black text-brand-indigo ml-1.5">{{ parseFloat(log.h) || 0 }}h</span>
+                                            <span class="text-[8px] font-bold text-slate-400 uppercase block truncate">🏗️ {{ getSiteName(log.sid) }}</span>
+                                        </div>
+                                        <div class="flex items-center gap-1 shrink-0">
+                                            <button type="button" @click="openEditLog(log)"
+                                                    class="px-2 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-300 hover:text-brand-indigo text-[10px] active:scale-90 transition-all">
+                                                ✏️
+                                            </button>
+                                            <button type="button" @click="deleteLog(log.id)"
+                                                    :class="deletingLogId === log.id ? 'bg-brand-rose text-white border-brand-rose text-[8px] font-black uppercase' : 'bg-slate-900 border-slate-800 text-brand-rose/70 hover:text-brand-rose text-[10px] font-black'"
+                                                    class="px-2 py-1 rounded-lg border active:scale-90 transition-all">
+                                                {{ deletingLogId === log.id ? 'Confirmi?' : '✕' }}
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
 
@@ -3280,6 +3346,44 @@
                     return info ? info.totalHours : 0;
                 });
 
+                const selectedDateLogs = computed(() => {
+                    const target = (form.value.date || '').split('T')[0];
+                    if (!target) return [];
+                    return logs.value
+                        .filter(l => l.date && String(l.date).split('T')[0] === target)
+                        .sort((a, b) => {
+                            const sCmp = getSiteName(a.sid).localeCompare(getSiteName(b.sid));
+                            if (sCmp !== 0) return sCmp;
+                            return getEmpName(a.eid).localeCompare(getEmpName(b.eid));
+                        });
+                });
+
+                const getSelectedDateEmpLogs = (eid) => {
+                    return selectedDateLogs.value.filter(l => l.eid === eid);
+                };
+
+                const selectedDateArchivedLogs = computed(() => {
+                    const activeIds = new Set(activeEmployees.value.map(e => e.id));
+                    return selectedDateLogs.value.filter(l => !activeIds.has(l.eid));
+                });
+
+                const getSelectedDateEmpSummary = (eid) => {
+                    const empLogs = selectedDateLogs.value.filter(l => l.eid === eid);
+                    if (empLogs.length === 0) return 'Nepontat pe această dată (0h)';
+                    const bySite = {};
+                    let total = 0;
+                    empLogs.forEach(l => {
+                        const h = parseFloat(l.h) || 0;
+                        total += h;
+                        const sName = getSiteName(l.sid);
+                        bySite[sName] = (bySite[sName] || 0) + h;
+                    });
+                    const parts = Object.entries(bySite).map(([name, h]) =>
+                        Object.keys(bySite).length > 1 ? `${name} (${toMoney(h)}h)` : name
+                    );
+                    return `${toMoney(total)}h • ${parts.join(', ')}`;
+                };
+
                 const saveLabor = async () => {
                     if (!user.value || !isAdmin.value) return;
                     loading.value = true;
@@ -5820,7 +5924,7 @@
 
                     // Calendar Vizual Pontaj
                     showVisualCalendar, calViewDate, calMonthName, prevCalMonth, nextCalMonth, setCalToday, selectCalDate,
-                    calendarDays, loggedDatesMap, selectedDateLogSummary, selectedDayTotalHours,
+                    calendarDays, loggedDatesMap, selectedDateLogSummary, selectedDayTotalHours, selectedDateLogs, getSelectedDateEmpLogs, selectedDateArchivedLogs, getSelectedDateEmpSummary, formatDisplayDateSafe,
 
                     visibleLogs: computed(() => {
                         return logs.value
